@@ -37,10 +37,13 @@ Jogo multiplayer 3D de Prop Hunt para navegador. Os escondidos se transformam em
 **Estilo blocos (padrão)**
 - Bonecos montados com peças (pernas, tronco, braços e cabeça arredondada com rosto pintado), em cores próprias para cada jogador e para cada skin. Visual original, sem personagens ou marcas de outros jogos.
 - Animação por código: passada que acelera com a velocidade, braços para cima no pulo, caçador com a lanterna no braço estendido e todos os emotes (acenar, dançar, sentar, agachar, soco, feitiço...).
-- Cenário de plástico colorido: os materiais dos mapas viram cores vivas e lisas, com céu azul com nuvens, luz de dia clara e câmera em 3ª pessoa.
+- Cenário de plástico colorido: os materiais dos mapas viram cores vivas, com variação sutil de tom e brilho (manchas e grão calculados no shader), céu azul com nuvens, luz de dia clara, sombras macias e câmera em 3ª pessoa.
+- Árvores e arbustos low-poly (copas facetadas que balançam com o vento, pinheiros e arbustos com flores) no lugar dos modelos realistas do quintal.
+- Contorno escuro fino nos bonecos (desligado na qualidade baixa).
 - Para voltar ao visual antigo: **Configurações → Gráficos → Estilo visual → Realista**.
 
 ![Casa Grande no estilo blocos](docs/screenshots/blocos-casa.png)
+![Escola no estilo blocos](docs/screenshots/blocos-escola.png)
 ![Visuais da loja no estilo blocos](docs/screenshots/blocos-visuais.png)
 
 **Gráficos e som**

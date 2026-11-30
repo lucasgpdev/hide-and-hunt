@@ -152,8 +152,68 @@ export function toyMaterial(original: THREE.Material): THREE.Material {
     material.emissiveMap = source.emissiveMap;
   }
   material.userData = { ...source.userData, toy: true };
+  // Gramado e folhagem ganham mais variação de tom; o resto, só um "grão" leve de material.
+  const hsl2 = { h: 0, s: 0, l: 0 };
+  toy.getHSL(hsl2);
+  const green = hsl2.h > 0.2 && hsl2.h < 0.45 && hsl2.s > 0.25;
+  if (!glass) addSurfaceDetail(material, green ? 0.26 : 0.1);
   styled.set(original, material);
   return material;
+}
+
+const NOISE_GLSL = /* glsl */ `
+varying vec3 vHHWorld;
+float hhHash(vec3 p) {
+  p = fract(p * 0.3183099 + vec3(0.1, 0.2, 0.3));
+  p *= 17.0;
+  return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+}
+float hhNoise(vec3 x) {
+  vec3 i = floor(x);
+  vec3 f = fract(x);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(mix(hhHash(i), hhHash(i + vec3(1, 0, 0)), f.x), mix(hhHash(i + vec3(0, 1, 0)), hhHash(i + vec3(1, 1, 0)), f.x), f.y),
+    mix(mix(hhHash(i + vec3(0, 0, 1)), hhHash(i + vec3(1, 0, 1)), f.x), mix(hhHash(i + vec3(0, 1, 1)), hhHash(i + vec3(1, 1, 1)), f.x), f.y),
+    f.z);
+}`;
+
+/**
+ * Acabamento de material: variação suave de tom e de brilho calculada pela
+ * posição no mundo (não depende das coordenadas de textura dos modelos).
+ * Manchas grandes + grão fino, como plástico/tinta de verdade.
+ */
+export function addSurfaceDetail(material: THREE.Material, amount: number): void {
+  if (material.userData.surfaceDetail) return;
+  material.userData.surfaceDetail = amount;
+  const previous = material.onBeforeCompile;
+  material.onBeforeCompile = (shader, renderer) => {
+    previous.call(material, shader, renderer);
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vHHWorld;').replace(
+      '#include <project_vertex>',
+      `#include <project_vertex>
+      {
+        vec4 hhWorld = vec4(transformed, 1.0);
+        #ifdef USE_INSTANCING
+          hhWorld = instanceMatrix * hhWorld;
+        #endif
+        vHHWorld = (modelMatrix * hhWorld).xyz;
+      }`,
+    );
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${NOISE_GLSL}`).replace(
+      '#include <color_fragment>',
+      `#include <color_fragment>
+      float hhN = hhNoise(vHHWorld * 0.45) * 0.55 + hhNoise(vHHWorld * 2.7) * 0.3 + hhNoise(vHHWorld * 11.0) * 0.15;
+      diffuseColor.rgb *= 1.0 + (hhN - 0.5) * ${amount.toFixed(3)} * 2.0;`,
+    ).replace(
+      '#include <roughnessmap_fragment>',
+      `#include <roughnessmap_fragment>
+      roughnessFactor = clamp(roughnessFactor + (hhN - 0.5) * 0.25, 0.04, 1.0);`,
+    );
+  };
+  const previousKey = material.customProgramCacheKey.bind(material);
+  material.customProgramCacheKey = () => `${previousKey()}|detail${amount}`;
+  material.needsUpdate = true;
 }
 
 /**

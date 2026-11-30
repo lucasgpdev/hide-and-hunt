@@ -32,7 +32,9 @@ export function addWind(material: THREE.Material, strength = 1): void {
         }`,
       );
   };
-  material.customProgramCacheKey = () => `wind${strength}`;
+  // Mantém a chave de quem já mexeu no shader (outro efeito + vento = programa próprio).
+  const previousKey = material.customProgramCacheKey.bind(material);
+  material.customProgramCacheKey = () => `${previousKey()}|wind${strength}`;
   material.needsUpdate = true;
 }
 

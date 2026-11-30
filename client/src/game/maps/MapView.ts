@@ -6,6 +6,7 @@ import { pbr, worldBox, type MaterialKey } from '../materials/library';
 import { createPropModel } from '../objects/propModels';
 import { cachedMapScene, loadMapScene } from './mapScenes';
 import { isBlockStyle, stylizeObject } from '../style/visualStyle';
+import { buildToyYard, isToyYardScene } from '../style/toyYard';
 import { addWind, createGrassField } from '../effects/nature';
 import { boxGeometry, canvasTexture, material, ModelBuilder, sphereGeometry } from '../objects/primitives';
 
@@ -91,7 +92,16 @@ export class MapView {
         staticRoot.add(this.floor(x1 - x0, z1 - z0, (x0 + x1) / 2, (z0 + z1) / 2, SURFACES[zone.surface ?? 'tiles'], 0.002 + index * 0.0004));
       });
     } else {
-      for (const def of [scene, ...(map.extraScenes ?? [])]) {
+      const defs = [scene, ...(map.extraScenes ?? [])];
+      // Estilo blocos: árvores e arbustos low-poly no lugar dos modelos realistas.
+      const toyYard = this.blocks ? defs.filter(isToyYardScene) : [];
+      if (toyYard.length) {
+        const yard = buildToyYard(toyYard, settings.shadows && settings.graphics !== 'low');
+        this.root.add(yard.group);
+        this.owned.push(yard);
+      }
+      for (const def of defs) {
+        if (this.blocks && isToyYardScene(def)) continue;
         const ready = cachedMapScene(def.url);
         if (ready) this.addScene(ready, def);
         else void loadMapScene(def.url).then((loaded) => loaded && !this.disposed && this.addScene(loaded, def));
@@ -197,8 +207,8 @@ export class MapView {
 
     // Mapas abertos são noturnos: luar azulado no lugar da luz de janela.
     // Estilo blocos: sempre de dia, luz do céu forte e uniforme (cores do plástico aparecem bem).
-    this.baseHemisphere = this.blocks ? (scene ? 1.7 : 1.0) : map.outdoor ? 0.35 : scene?.hemisphere ?? 0.35;
-    this.baseSun = this.blocks ? Math.max(2.4, scene?.sunIntensity ?? 0) : scene?.sunIntensity ?? 1.6;
+    this.baseHemisphere = this.blocks ? (scene ? 1.45 : 1.0) : map.outdoor ? 0.35 : scene?.hemisphere ?? 0.35;
+    this.baseSun = this.blocks ? 2.2 : scene?.sunIntensity ?? 1.6;
     this.hemisphere = this.blocks
       ? new THREE.HemisphereLight('#e3f0ff', '#d2c6b0', this.baseHemisphere)
       : new THREE.HemisphereLight(map.outdoor ? '#5d6f9c' : '#dfe6ff', '#3a342c', map.outdoor ? 0.25 : scene ? (scene.hemisphere ?? 0.15) : 0.35);
@@ -227,7 +237,8 @@ export class MapView {
     cam.far = map.wallHeight + 40 + Math.max(w, d);
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.025;
-    this.sun.shadow.radius = 3;
+    // Blocos: sombra mais macia (borda difusa, como luz de céu aberto).
+    this.sun.shadow.radius = this.blocks ? 5 : 3;
     this.root.add(this.sun, this.sun.target);
   }
 

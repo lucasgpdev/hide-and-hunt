@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { getSkin, type HairLook, type SkinLook, type Team } from '@hh/shared';
+import { settingsStore } from '../../settings/settings';
 import { plastic } from '../style/visualStyle';
 import { createAccessory } from './accessories';
 import { resolveLook } from './AnimatedCharacter';
@@ -373,6 +374,7 @@ export class BlockyCharacter implements CharacterRig {
     this.owned.push(faceMat);
     const facePlane = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.34), faceMat);
     this.owned.push(facePlane.geometry);
+    facePlane.userData.noOutline = true;
     facePlane.position.set(0, HEAD_H / 2 + 0.01, (U * 1.15) / 2 + 0.002);
     if (!hidesHead) this.head.add(headMesh, facePlane);
     this.upper.add(this.head);
@@ -381,12 +383,14 @@ export class BlockyCharacter implements CharacterRig {
       if (hunter && !look?.accessories?.length) this.addCap(accent, shirt);
       else this.addHair(look?.hair ?? (custom ? 'none' : pick(HAIRS, 4)), look?.hairTint ?? pick(HAIR_TINTS, 5));
     }
+    // Contorno escuro fino (visual de desenho animado), menos na qualidade baixa.
+    if (settingsStore.get().graphics !== 'low') addOutlines(this.body);
     this.addAccessories(look);
 
     this.root.add(this.body);
     this.root.traverse((child) => {
       const mesh = child as THREE.Mesh;
-      if (!mesh.isMesh) return;
+      if (!mesh.isMesh || mesh.userData.outline) return;
       mesh.castShadow = true;
       mesh.receiveShadow = true;
     });
@@ -559,6 +563,31 @@ export class BlockyCharacter implements CharacterRig {
         for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) this.owned.push(m);
       });
     }
+  }
+}
+
+const outlineMaterial = new THREE.MeshBasicMaterial({ color: '#17171c', side: THREE.BackSide });
+const OUTLINE = 0.018;
+
+/** Contorno por "casca invertida": cópia um pouco maior de cada peça, só com as faces de trás. */
+function addOutlines(root: THREE.Object3D): void {
+  const parts: THREE.Mesh[] = [];
+  root.traverse((child) => {
+    const mesh = child as THREE.Mesh;
+    if (mesh.isMesh && !mesh.userData.noOutline && !mesh.userData.outline) parts.push(mesh);
+  });
+  for (const mesh of parts) {
+    const geometry = mesh.geometry;
+    geometry.boundingBox ?? geometry.computeBoundingBox();
+    const size = geometry.boundingBox!.getSize(new THREE.Vector3());
+    // Faixas e placas finas (cinto, gola, distintivo) ficam sem contorno.
+    if (Math.min(size.x, size.y, size.z) < 0.06) continue;
+    const outline = new THREE.Mesh(geometry, outlineMaterial);
+    outline.scale.set(1 + (2 * OUTLINE) / Math.max(size.x, 0.01), 1 + (2 * OUTLINE) / Math.max(size.y, 0.01), 1 + (2 * OUTLINE) / Math.max(size.z, 0.01));
+    outline.userData.outline = true;
+    outline.castShadow = false;
+    outline.receiveShadow = false;
+    mesh.add(outline);
   }
 }
 
