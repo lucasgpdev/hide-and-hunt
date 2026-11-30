@@ -66,6 +66,11 @@ export class RemotePlayers {
     return changed;
   }
 
+  /** Refaz os bonecos depois de trocar o estilo visual. */
+  refreshStyle(): void {
+    for (const remote of this.remotes.values()) remote.avatar.refreshStyle();
+  }
+
   avatar(id: string): PlayerAvatar | undefined {
     return this.remotes.get(id)?.avatar;
   }

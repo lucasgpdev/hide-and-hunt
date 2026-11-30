@@ -91,6 +91,13 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
       {tab === 'graphics' && (
         <div className="settings-form">
           <label className="field">
+            <span>Estilo visual</span>
+            <select value={settings.visualStyle} onChange={(e) => set({ visualStyle: e.target.value as GameSettings['visualStyle'] })}>
+              <option value="blocks">Blocos (bonecos de peças e cenário colorido)</option>
+              <option value="realistic">Realista</option>
+            </select>
+          </label>
+          <label className="field">
             <span>Câmera</span>
             <select value={settings.cameraMode} onChange={(e) => set({ cameraMode: e.target.value as GameSettings['cameraMode'] })}>
               <option value="first">1ª pessoa (olhos do personagem)</option>

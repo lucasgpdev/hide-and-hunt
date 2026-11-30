@@ -48,7 +48,10 @@ export class PostFX {
     private readonly camera: THREE.PerspectiveCamera,
   ) {}
 
-  configure(quality: Quality, width: number, height: number): void {
+  /**
+   * @param blocks estilo blocos: oclusão mais leve, sem vinheta e cores mais vivas.
+   */
+  configure(quality: Quality, width: number, height: number, blocks = false): void {
     this.dispose();
     if (quality === 'low') return;
     const target = new THREE.WebGLRenderTarget(width, height, { type: THREE.HalfFloatType, samples: 4 });
@@ -58,9 +61,9 @@ export class PostFX {
       const ao = new N8AOPass(this.scene, this.camera, width, height);
       ao.setQualityMode(quality === 'high' ? 'High' : 'Medium');
       Object.assign(ao.configuration, {
-        aoRadius: 0.7,
+        aoRadius: blocks ? 0.5 : 0.7,
         distanceFalloff: 1,
-        intensity: quality === 'high' ? 2.6 : 2.2,
+        intensity: blocks ? 1.3 : quality === 'high' ? 2.6 : 2.2,
         halfRes: quality !== 'high',
         gammaCorrection: false,
         transparencyAware: true,
@@ -70,10 +73,17 @@ export class PostFX {
     } catch {
       composer.addPass(new RenderPass(this.scene, this.camera));
     }
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(width, height), 0.25, 0.5, 0.92);
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(width, height), blocks ? 0.12 : 0.25, 0.5, 0.92);
     composer.addPass(this.bloom);
     composer.addPass(new OutputPass());
-    composer.addPass(new ShaderPass(GradeShader));
+    const grade = new ShaderPass(GradeShader);
+    if (blocks) {
+      grade.uniforms.contrast!.value = 1.04;
+      grade.uniforms.saturation!.value = 1.2;
+      grade.uniforms.warmth!.value = 0;
+      grade.uniforms.vignette!.value = 0.06;
+    }
+    composer.addPass(grade);
     this.composer = composer;
     this.setSize(width, height);
   }

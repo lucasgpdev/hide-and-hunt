@@ -5,6 +5,7 @@ import type { GameSettings } from '../../settings/settings';
 import { pbr, worldBox, type MaterialKey } from '../materials/library';
 import { createPropModel } from '../objects/propModels';
 import { cachedMapScene, loadMapScene } from './mapScenes';
+import { isBlockStyle, stylizeObject } from '../style/visualStyle';
 import { addWind, createGrassField } from '../effects/nature';
 import { boxGeometry, canvasTexture, material, ModelBuilder, sphereGeometry } from '../objects/primitives';
 
@@ -71,6 +72,8 @@ export class MapView {
   readonly interactables: THREE.Object3D[] = [];
   /** Zona de cada luz/painel (para o interruptor). */
   private readonly lightZones = new Map<THREE.Object3D, string>();
+  /** Estilo blocos: cenário de plástico colorido e luz de dia clara. */
+  private readonly blocks = isBlockStyle();
 
   constructor(
     readonly map: MapDefinition,
@@ -102,7 +105,8 @@ export class MapView {
         staticRoot.add(this.floor(x1 - x0, z1 - z0, (x0 + x1) / 2, (z0 + z1) / 2, SURFACES[zone.surface ?? 'grass'], -0.03 + rank * 0.004));
       });
       // Tufos de grama com flores (balançam com o vento) nas áreas de grama.
-      if (settings.graphics !== 'low' && open.length) {
+      // (No estilo blocos o gramado é liso, como uma placa verde.)
+      if (settings.graphics !== 'low' && open.length && !this.blocks) {
         // Celular: metade da grama (o mesmo visual de longe, bem menos para desenhar).
         const phone = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches;
         const density = (settings.graphics === 'high' ? 5 : 3) * (phone ? 0.5 : 1);
@@ -140,6 +144,7 @@ export class MapView {
       const type = getPropType(placement.type);
       if (type?.pushable) {
         model.traverse((child) => (child.userData.keepSeparate = true));
+        if (this.blocks) stylizeObject(model);
         this.root.add(model);
       } else {
         staticRoot.add(model);
@@ -186,20 +191,24 @@ export class MapView {
       }
     });
 
+    if (this.blocks) stylizeObject(staticRoot);
     this.root.add(this.mergeStatic(staticRoot));
     this.proxies.updateMatrixWorld(true);
 
     // Mapas abertos são noturnos: luar azulado no lugar da luz de janela.
-    this.baseHemisphere = map.outdoor ? 0.35 : scene?.hemisphere ?? 0.35;
-    this.baseSun = scene?.sunIntensity ?? 1.6;
-    this.hemisphere = new THREE.HemisphereLight(map.outdoor ? '#5d6f9c' : '#dfe6ff', '#3a342c', map.outdoor ? 0.25 : scene ? (scene.hemisphere ?? 0.15) : 0.35);
+    // Estilo blocos: sempre de dia, luz do céu forte e uniforme (cores do plástico aparecem bem).
+    this.baseHemisphere = this.blocks ? (scene ? 1.7 : 1.0) : map.outdoor ? 0.35 : scene?.hemisphere ?? 0.35;
+    this.baseSun = this.blocks ? Math.max(2.4, scene?.sunIntensity ?? 0) : scene?.sunIntensity ?? 1.6;
+    this.hemisphere = this.blocks
+      ? new THREE.HemisphereLight('#e3f0ff', '#d2c6b0', this.baseHemisphere)
+      : new THREE.HemisphereLight(map.outdoor ? '#5d6f9c' : '#dfe6ff', '#3a342c', map.outdoor ? 0.25 : scene ? (scene.hemisphere ?? 0.15) : 0.35);
     this.root.add(this.hemisphere);
-    this.sun = new THREE.DirectionalLight(map.outdoor ? '#a9bcff' : '#fff3df', scene?.sunIntensity ?? (map.outdoor ? 0.7 : 1.6));
+    this.sun = new THREE.DirectionalLight(this.blocks ? '#fff4e0' : map.outdoor ? '#a9bcff' : '#fff3df', this.baseSun ?? (map.outdoor ? 0.7 : 1.6));
     if (scene?.sunFrom) {
       // Sol baixo entrando pelas janelas (sombras das persianas no chão).
       const dir = new THREE.Vector3(...scene.sunFrom).normalize();
       this.sun.position.copy(dir.multiplyScalar(Math.max(14, Math.max(w, d) / 2 + 12)));
-      this.sun.color.set('#ffe6c2');
+      this.sun.color.set(this.blocks ? '#fff4e0' : '#ffe6c2');
     } else {
       this.sun.position.set(w * 0.15, map.wallHeight + 14, d * 0.2);
     }
@@ -307,6 +316,7 @@ export class MapView {
       }
     }
     const leaf = b.group;
+    if (this.blocks) stylizeObject(leaf);
     if (def.axis === 'x') leaf.position.set(sx / 2, cy - sy / 2, 0);
     else leaf.position.set(0, cy - sy / 2, sz / 2);
     pivot.add(leaf);
@@ -326,6 +336,7 @@ export class MapView {
   /** Cenário 3D pronto: clonado (compartilha geometria/texturas) e alinhado ao mapa. */
   private addScene(template: THREE.Object3D, scene: MapScene): void {
     const clone = template.clone(true);
+    if (this.blocks) stylizeObject(clone);
     clone.position.set(...scene.offset);
     if (scene.rotationY) clone.rotation.y = scene.rotationY;
     if (scene.scale) clone.scale.setScalar(scene.scale);
@@ -377,6 +388,7 @@ export class MapView {
     b.rbox(0.09, 0.13, 0.09, 0.01, 'plastic.white', 0, -0.065, 0);
     b.box(0.025, 0.05, 0.1, '#d8d4ca', 0, -0.025, 0);
     b.group.position.set(...position);
+    if (this.blocks) stylizeObject(b.group);
     this.root.add(b.group);
     const proxy = this.proxy(0.35, 0.35, 0.35);
     proxy.position.set(...position);
@@ -820,7 +832,7 @@ export class MapView {
       if (!merged) continue;
       this.owned.push(merged);
       const mesh = new THREE.Mesh(merged, mat);
-      mesh.castShadow = mat.name !== 'ceiling';
+      mesh.castShadow = mat.name.replace(/-toy$/, '') !== 'ceiling';
       mesh.receiveShadow = true;
       output.add(mesh);
     }

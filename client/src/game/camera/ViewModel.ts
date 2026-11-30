@@ -9,6 +9,9 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 export class ViewModel {
   readonly group = new THREE.Group();
   private readonly arm = new THREE.Group();
+  /** Braço realista (manga, punho, mão) e braço de blocos; só um aparece. */
+  private readonly realisticArm = new THREE.Group();
+  private readonly blockArm = new THREE.Group();
   private readonly sleeveMaterial = new THREE.MeshStandardMaterial({ color: '#3d4a5c', roughness: 0.85 });
   private readonly cuffMaterial = new THREE.MeshStandardMaterial({ color: '#2a323d', roughness: 0.9 });
   private readonly skinMaterial = new THREE.MeshStandardMaterial({ color: '#c99474', roughness: 0.6 });
@@ -59,7 +62,19 @@ export class ViewModel {
     this.torch.add(body, head, glass, this.lens);
     this.torch.position.set(0, 0.03, -0.09);
 
-    this.arm.add(sleeve, cuff, hand, thumb, this.torch);
+    this.realisticArm.add(sleeve, cuff, hand, thumb);
+
+    // Braço de blocos: manga curta e braço/mão de uma peça só, segurando a lanterna.
+    const blockSleeveGeo = new RoundedBoxGeometry(0.135, 0.135, 0.17, 2, 0.012);
+    const blockSleeve = new THREE.Mesh(blockSleeveGeo, this.sleeveMaterial);
+    blockSleeve.position.z = 0.13;
+    const blockHandGeo = new RoundedBoxGeometry(0.128, 0.128, 0.27, 2, 0.012);
+    const blockHand = new THREE.Mesh(blockHandGeo, this.skinMaterial);
+    blockHand.position.z = -0.085;
+    this.blockArm.add(blockSleeve, blockHand);
+    this.blockArm.visible = false;
+
+    this.arm.add(this.realisticArm, this.blockArm, this.torch);
     this.arm.rotation.set(0.1, 0.1, 0.05);
     this.group.add(this.arm);
     this.group.position.set(0.24, -0.23, -0.4);
@@ -76,12 +91,27 @@ export class ViewModel {
     });
     this.group.visible = false;
     camera.add(this.group);
-    this.owned.push(sleeveGeo, cuffGeo, handGeo, thumbGeo, bodyGeo, headGeo, lensGeo, metal, this.sleeveMaterial, this.cuffMaterial, this.skinMaterial, this.lensMaterial);
+    this.owned.push(blockSleeveGeo, blockHandGeo, sleeveGeo, cuffGeo, handGeo, thumbGeo, bodyGeo, headGeo, lensGeo, metal, this.sleeveMaterial, this.cuffMaterial, this.skinMaterial, this.lensMaterial);
   }
 
-  setColors(sleeve: string, cuff: string): void {
+  setColors(sleeve: string, cuff: string, skin?: string): void {
     this.sleeveMaterial.color.set(sleeve);
     this.cuffMaterial.color.set(cuff);
+    if (skin) this.skinMaterial.color.set(skin);
+  }
+
+  /** Braço de blocos (estilo blocos) ou realista. */
+  setBlocky(blocky: boolean): void {
+    this.blockArm.visible = blocky;
+    this.realisticArm.visible = !blocky;
+    // A lanterna fica presa na ponta do braço de blocos (um pouco mais grossa).
+    if (blocky) {
+      this.torch.position.set(0, 0.02, -0.2);
+      this.torch.scale.setScalar(1.35);
+    } else {
+      this.torch.position.set(0, 0.03, -0.09);
+      this.torch.scale.setScalar(1);
+    }
   }
 
   /** Avanço de captura. */
