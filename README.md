@@ -34,6 +34,18 @@ Jogo multiplayer 3D de Prop Hunt para navegador. Os escondidos se transformam em
 - **Loja** de visuais com retrato 3D de cada skin e efeitos de transformação (só aparência, sem vantagem).
 - **Moderação**: denúncias no placar, punição por abandono, reputação e painel de administração em `/#admin`.
 
+**Estilo blocos (padrão)**
+- Bonecos montados com peças (pernas, tronco, braços e cabeça arredondada com rosto pintado), em cores próprias para cada jogador e para cada skin. Visual original, sem personagens ou marcas de outros jogos.
+- Animação por código: passada que acelera com a velocidade, braços para cima no pulo, caçador com a lanterna no braço estendido e todos os emotes (acenar, dançar, sentar, agachar, soco, feitiço...).
+- Cenário de plástico colorido: os materiais dos mapas viram cores vivas, com variação sutil de tom e brilho (manchas e grão calculados no shader), céu azul com nuvens, luz de dia clara, sombras macias e câmera em 3ª pessoa.
+- Árvores e arbustos low-poly (copas facetadas que balançam com o vento, pinheiros e arbustos com flores) no lugar dos modelos realistas do quintal.
+- Contorno escuro fino nos bonecos (desligado na qualidade baixa).
+- Para voltar ao visual antigo: **Configurações → Gráficos → Estilo visual → Realista**.
+
+![Casa Grande no estilo blocos](docs/screenshots/blocos-casa.png)
+![Escola no estilo blocos](docs/screenshots/blocos-escola.png)
+![Visuais da loja no estilo blocos](docs/screenshots/blocos-visuais.png)
+
 **Gráficos e som**
 - Personagens com esqueleto (soldado, manequim e robô) e animações de captura de movimento — parado, andar e correr misturados pela velocidade, pose de salto e emotes (o conjunto completo de emotes está no visual de robô).
 - Materiais PBR com texturas geradas (piso, azulejo, madeira, mármore, concreto, asfalto, grama), iluminação HDRI, sombras suaves, oclusão de ambiente (GTAO), brilho (bloom), antisserrilhado MSAA e tone mapping ACES.

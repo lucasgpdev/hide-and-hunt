@@ -39,6 +39,7 @@ import { loadEnvironment, MAP_ENVIRONMENT } from './environment';
 import { hudStore } from './hudStore';
 import { Input, type ActionKey } from './Input';
 import { PostFX } from './PostFX';
+import { blockSky, isBlockStyle } from '../style/visualStyle';
 
 type Rapier = typeof RAPIER_NS;
 
@@ -127,6 +128,7 @@ export class Game {
   private readonly tmpUp = new THREE.Vector3();
   private readonly unsubscribers: (() => void)[] = [];
   private settings: GameSettings = settingsStore.get();
+  private blocks = isBlockStyle();
 
   constructor(
     private readonly container: HTMLElement,
@@ -298,7 +300,9 @@ export class Game {
     if (this.me) {
       this.localAvatar.setIdentity(this.me.team, this.me.nickname, this.me.skin);
       const skin = getSkin(this.me.skin);
-      this.viewModel.setColors(skin.color, skin.accent);
+      const blocky = this.localAvatar.blockColors;
+      if (blocky) this.viewModel.setColors(blocky.shirt, blocky.accent, blocky.skin);
+      else this.viewModel.setColors(skin.color, skin.accent, '#c99474');
       if (this.localAvatar.setDisguise(this.me.disguise)) {
         this.world?.controller.setDisguise(this.me.disguise);
         if (this.me.disguise) this.effects.transform(this.localAvatar.root.position, 1, this.me.effect);
@@ -344,8 +348,13 @@ export class Game {
     this.scene.backgroundIntensity = 1;
     this.scene.backgroundBlurriness = 0;
     this.scene.fog = new THREE.Fog(map.theme.fog, this.settings.renderDistance * 0.5, this.settings.renderDistance);
-    // Cenários 3D: panorama do Poly Haven (CC0) visto pelas janelas, sem neblina por cima.
-    if (map.scene?.sky) {
+    const blocks = isBlockStyle();
+    if (blocks) {
+      // Estilo blocos: céu azul com nuvens em todos os mapas e névoa clara bem ao longe.
+      this.scene.background = blockSky();
+      this.scene.fog = new THREE.Fog('#cfe6ff', map.extraScenes ? 55 : this.settings.renderDistance * 0.6, map.extraScenes ? this.openFar() : this.settings.renderDistance);
+    } else if (map.scene?.sky) {
+      // Cenários 3D: panorama do Poly Haven (CC0) visto pelas janelas, sem neblina por cima.
       const sky = map.scene.sky;
       new THREE.TextureLoader().load(`/sky/${sky}.jpg`, (texture) => {
         if (this.world?.mapId !== mapId || this.disposed) {
@@ -363,13 +372,13 @@ export class Game {
     this.camera.far = map.extraScenes ? this.openFar() : this.settings.renderDistance;
     this.camera.updateProjectionMatrix();
     const [envName, envIntensity] = MAP_ENVIRONMENT[mapId] ?? ['lobby', 0.5];
-    this.baseEnvIntensity = envIntensity;
+    this.baseEnvIntensity = blocks ? Math.max(0.7, envIntensity * 1.5) : envIntensity;
     void loadEnvironment(this.renderer, envName)
       .then((env) => {
         if (this.world?.mapId !== mapId || this.disposed) return;
         this.scene.environment = env;
         // Mapas abertos mostram o céu do HDRI ao fundo.
-        if (map.outdoor && !map.scene?.sky) {
+        if (map.outdoor && !map.scene?.sky && !blocks) {
           this.scene.background = env;
           this.scene.backgroundIntensity = 0.35;
           this.scene.backgroundBlurriness = 0.15;
@@ -701,14 +710,14 @@ export class Game {
     const ambient = room.state === 'WAITING' ? 1 : preset.factor;
     world.view.hemisphere.intensity = (active === 'blackout' ? 0.05 : world.view.baseHemisphere * ambient) + this.lightning * 2.5;
     world.view.sun.intensity = active === 'blackout' ? 0.05 : world.view.baseSun * ambient;
-    world.view.hemisphere.color.set(active === 'alarm' && Math.sin(this.time * 10) > 0 ? '#ff3b3b' : '#dfe6ff');
+    world.view.hemisphere.color.set(active === 'alarm' && Math.sin(this.time * 10) > 0 ? '#ff3b3b' : this.blocks ? '#e3f0ff' : '#dfe6ff');
     this.scene.environmentIntensity = this.baseEnvIntensity * (active === 'blackout' ? 0.08 : ambient) + this.lightning;
-    this.renderer.toneMappingExposure = room.state === 'WAITING' ? 1 : preset.exposure;
+    this.renderer.toneMappingExposure = (room.state === 'WAITING' ? 1 : preset.exposure) * (this.blocks ? 1.05 : 1);
     if (this.scene.fog instanceof THREE.Fog) {
       const fogFactor = room.ambience.weather === 'fog' && room.state !== 'WAITING' ? 0.35 : 1;
       const open = Boolean(getMap(world.mapId)?.extraScenes);
       const far = open ? this.openFar() : this.settings.renderDistance;
-      this.scene.fog.near = (open ? 30 : far * 0.5) * fogFactor;
+      this.scene.fog.near = (open ? (this.blocks ? 55 : 30) : far * (this.blocks ? 0.6 : 0.5)) * fogFactor;
       this.scene.fog.far = far * fogFactor;
     }
   }
@@ -1007,8 +1016,17 @@ export class Game {
   // ---------- configurações ----------
 
   private applySettings(settings: GameSettings): void {
-    const graphicsChanged = this.settings.graphics !== settings.graphics || this.settings.shadows !== settings.shadows;
+    const styleChanged = this.settings.visualStyle !== settings.visualStyle;
+    const graphicsChanged = this.settings.graphics !== settings.graphics || this.settings.shadows !== settings.shadows || styleChanged;
     this.settings = settings;
+    this.blocks = settings.visualStyle === 'blocks';
+    // Blocos: tone mapping neutro (cores vivas, sem o tom "de cinema" do ACES).
+    this.renderer.toneMapping = this.blocks ? THREE.NeutralToneMapping : THREE.ACESFilmicToneMapping;
+    this.viewModel.setBlocky(this.blocks);
+    if (styleChanged) {
+      this.localAvatar.refreshStyle();
+      this.remotes.refreshStyle();
+    }
     const dpr = window.devicePixelRatio || 1;
     this.baseRatio = settings.graphics === 'low' ? Math.min(dpr, 1) : settings.graphics === 'medium' ? Math.min(dpr, 1.5) : Math.min(dpr, 2);
     if (!settings.autoQuality) this.resScale = 1;
@@ -1017,7 +1035,7 @@ export class Game {
     this.camera.far = this.world && getMap(this.world.mapId)?.extraScenes ? this.openFar() : settings.renderDistance;
     this.camera.updateProjectionMatrix();
     if (graphicsChanged && this.world) this.buildWorld(this.world.mapId);
-    this.postfx.configure(settings.graphics, this.container.clientWidth || window.innerWidth, this.container.clientHeight || window.innerHeight);
+    this.postfx.configure(settings.graphics, this.container.clientWidth || window.innerWidth, this.container.clientHeight || window.innerHeight, this.blocks);
     this.resize();
   }
 

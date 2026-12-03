@@ -74,6 +74,8 @@ export interface GameSettings {
   effectsVolume: number;
   musicVolume: number;
   graphics: 'low' | 'medium' | 'high';
+  /** Estilo visual: bonecos de blocos e cenário de plástico colorido, ou o visual realista. */
+  visualStyle: 'blocks' | 'realistic';
   shadows: boolean;
   /** Câmera em primeira pessoa (olhos do personagem) ou terceira (atrás dele). */
   cameraMode: 'first' | 'third';
@@ -110,8 +112,9 @@ export const DEFAULT_SETTINGS: GameSettings = {
   effectsVolume: 0.8,
   musicVolume: 0.35,
   graphics: 'medium',
+  visualStyle: 'blocks',
   shadows: true,
-  cameraMode: 'first',
+  cameraMode: 'third',
   headBob: true,
   autoQuality: true,
   renderDistance: 60,

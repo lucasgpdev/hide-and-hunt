@@ -1,6 +1,8 @@
 import { getMap, LOBBY_MAP_ID, PLAYABLE_MAP_IDS } from '@hh/shared';
 import { preloadPropModels, propModelsReady } from '../objects/propModels';
 import { cachedMapScene, loadMapScene } from './mapScenes';
+import { isBlockStyle } from '../style/visualStyle';
+import { isToyYardScene } from '../style/toyYard';
 
 /**
  * Arquivos de cada mapa (cenários 3D e modelos dos objetos). O jogo baixa só o
@@ -10,7 +12,9 @@ import { cachedMapScene, loadMapScene } from './mapScenes';
 function sceneUrls(mapId: string): string[] {
   const map = getMap(mapId);
   if (!map) return [];
-  return [...(map.scene ? [map.scene.url] : []), ...(map.extraScenes ?? []).map((s) => s.url)];
+  // No estilo blocos as árvores e arbustos são feitos por código: não precisa baixar os modelos.
+  const extra = (map.extraScenes ?? []).filter((s) => !(isBlockStyle() && isToyYardScene(s)));
+  return [...(map.scene ? [map.scene.url] : []), ...extra.map((s) => s.url)];
 }
 
 function propTypes(mapId: string): string[] {

@@ -4,7 +4,9 @@ import { material } from '../objects/primitives';
 import { createPropModel } from '../objects/propModels';
 import { createBeam } from '../effects/flashlight';
 import { buildBoundsTrees } from '../physics/fastRaycast';
+import { isBlockStyle, stylizeObject } from '../style/visualStyle';
 import { AnimatedCharacter } from './AnimatedCharacter';
+import { BlockyCharacter, type CharacterRig } from './BlockyCharacter';
 import { CharacterModel } from './CharacterModel';
 
 /**
@@ -19,7 +21,9 @@ export class PlayerAvatar {
   readonly hitbox = new THREE.Mesh(new THREE.BoxGeometry(0.7, 1.8, 0.7), new THREE.MeshBasicMaterial({ visible: false }));
 
   readonly root = new THREE.Group();
-  private animated: AnimatedCharacter | null = null;
+  private animated: CharacterRig | null = null;
+  /** Estilo com que o boneco foi montado (troca nas configurações refaz o boneco). */
+  private blocks = isBlockStyle();
   private simple: CharacterModel | null = null;
   private body = new THREE.Group();
   private prop: THREE.Object3D | null = null;
@@ -92,6 +96,8 @@ export class PlayerAvatar {
     }
     if (disguise) {
       this.prop = createPropModel(disguise);
+      // O objeto tem que ser idêntico aos do cenário (que também viram plástico no estilo blocos).
+      if (this.blocks) stylizeObject(this.prop);
       buildBoundsTrees(this.prop);
       this.tag(this.prop);
       this.root.add(this.prop);
@@ -101,6 +107,26 @@ export class PlayerAvatar {
     this.nameplate.position.y = disguise ? 1.3 : 2.15;
     this.morph = 1;
     return true;
+  }
+
+  /** Refaz o boneco se o estilo visual mudou nas configurações. */
+  refreshStyle(): void {
+    const blocks = isBlockStyle();
+    if (blocks === this.blocks) return;
+    this.blocks = blocks;
+    this.buildCharacter();
+    const disguise = this.disguise;
+    if (disguise) {
+      this.disguise = null;
+      this.setDisguise(disguise);
+      this.morph = 0;
+      this.prop?.scale.setScalar(1);
+    }
+  }
+
+  /** Cores do boneco de blocos (null no estilo realista). */
+  get blockColors(): BlockyCharacter['colors'] | null {
+    return this.animated instanceof BlockyCharacter ? this.animated.colors : null;
   }
 
   setNameVisible(visible: boolean): void {
@@ -143,9 +169,12 @@ export class PlayerAvatar {
     this.body.clear();
     this.animated = null;
     this.simple = null;
+    this.flashlight = null;
     const skin = getSkin(this.skin);
     const modelId = skin.model ?? (this.team === 'HUNTERS' ? 'soldier' : 'xbot');
-    this.animated = AnimatedCharacter.create(modelId, this.skin, this.team, hashSeed(this.playerId)) ?? null;
+    this.animated = this.blocks
+      ? new BlockyCharacter(this.skin, this.team, hashSeed(this.playerId))
+      : (AnimatedCharacter.create(modelId, this.skin, this.team, hashSeed(this.playerId)) ?? null);
     if (this.animated) {
       this.body.add(this.animated.root);
       this.animated.onStep = (speed) => {
@@ -157,7 +186,14 @@ export class PlayerAvatar {
       this.simple = new CharacterModel(this.skin, this.team);
       this.body.add(this.simple.root);
     }
-    if (this.team === 'HUNTERS' && this.animated?.rightHand) {
+    if (this.team === 'HUNTERS' && this.animated instanceof BlockyCharacter) {
+      // Boneco de blocos: lanterna maior, apontando ao longo do braço estendido.
+      this.flashlight = createFlashlight();
+      this.flashlight.position.set(0, -0.02, 0.06);
+      this.flashlight.rotation.set(Math.PI / 2, 0, 0);
+      this.flashlight.scale.setScalar(1.7);
+      this.animated.rightHand.add(this.flashlight);
+    } else if (this.team === 'HUNTERS' && this.animated?.rightHand) {
       this.flashlight = createFlashlight();
       // Compensa a escala dos ossos (o Mixamo usa centímetros) para a lanterna ter tamanho real.
       this.animated.root.updateMatrixWorld(true);
